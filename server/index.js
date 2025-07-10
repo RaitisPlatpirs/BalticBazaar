@@ -4,16 +4,16 @@ const path = require('path');
 const multer = require('multer');
 const bodyParser = require('body-parser');
 
-
-
 const { initDb, models, sequelize } = require('./models');
+const HealthChecker = require('./health');
 
 const app = express();
-// simple CORS for dev / ngrok
+// Enhanced CORS for MiniApp compatibility
 app.use((req,res,next)=>{
   res.set('Access-Control-Allow-Origin','*');
   res.set('Access-Control-Allow-Methods','GET,POST,PUT,DELETE,OPTIONS');
-  res.set('Access-Control-Allow-Headers','Content-Type,Authorization');
+  res.set('Access-Control-Allow-Headers','Content-Type,Authorization,Accept,X-Requested-With');
+  res.set('Access-Control-Expose-Headers','Content-Length,Content-Range');
   if(req.method==='OPTIONS') return res.sendStatus(204);
   next();
 });
@@ -52,14 +52,49 @@ const storage = multer.diskStorage({
     cb(null, unique);
   }
 });
-const upload = multer({ storage, limits: { fileSize: 20 * 1024 * 1024 } });
+const upload = multer({ 
+  storage, 
+  limits: { 
+    fileSize: 20 * 1024 * 1024,
+    files: 1
+  },
+  fileFilter: (req, file, cb) => {
+    // Accept only images
+    if (file.mimetype.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed'), false);
+    }
+  }
+});
 
 app.post('/api/upload', upload.single('file'), (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'file required' });
-  const proto = req.headers['x-forwarded-proto'] || req.protocol;
-  const host = req.headers['x-forwarded-host'] || req.get('host');
-  const url = `${proto}://${host}/uploads/${req.file.filename}`;
-  res.json({ url });
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'file required' });
+    }
+    
+    // Validate file type
+    if (!req.file.mimetype.startsWith('image/')) {
+      return res.status(400).json({ error: 'only image files allowed' });
+    }
+    
+    const proto = req.headers['x-forwarded-proto'] || req.protocol;
+    const host = req.headers['x-forwarded-host'] || req.get('host');
+    const url = `${proto}://${host}/uploads/${req.file.filename}`;
+    
+    console.log('File uploaded successfully:', req.file.filename, 'Size:', req.file.size);
+    
+    res.json({ 
+      url,
+      filename: req.file.filename,
+      size: req.file.size,
+      mimetype: req.file.mimetype
+    });
+  } catch (error) {
+    console.error('Upload error:', error);
+    res.status(500).json({ error: 'upload failed' });
+  }
 });
 
 // Routes
@@ -150,9 +185,37 @@ await sequelize.query('UPDATE Products SET views = COALESCE(views,0)+1 WHERE id 
 
 
 
+// Initialize health checker
+const healthChecker = new HealthChecker();
+
 // Health check
-app.get('/', (req, res) => {
-  res.send('Telegram MiniApp Marketplace backend is running');
+app.get('/', async (req, res) => {
+  try {
+    const health = await healthChecker.runAllChecks(sequelize, UPLOADS_ROOT);
+    res.json({
+      message: 'Telegram MiniApp Marketplace backend is running',
+      health: health
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: 'Health check failed',
+      error: error.message
+    });
+  }
+});
+
+// Detailed health check endpoint
+app.get('/health', async (req, res) => {
+  try {
+    const health = await healthChecker.runAllChecks(sequelize, UPLOADS_ROOT);
+    res.json(health);
+  } catch (error) {
+    res.status(500).json({
+      status: 'error',
+      message: 'Health check failed',
+      error: error.message
+    });
+  }
 });
 
 app.listen(PORT, () => {
