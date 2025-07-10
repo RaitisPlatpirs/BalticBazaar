@@ -6,38 +6,6 @@
   --color-heading: #FFFFFF;
   --color-primary: #007BFF;
   --color-secondary: #28A745;
-  
-  /* Telegram theme variables (will be overridden by JS) */
-  --tg-theme-bg-color: #ffffff;
-  --tg-theme-text-color: #000000;
-  --tg-theme-button-color: #2481cc;
-  --tg-theme-button-text-color: #ffffff;
-  --tg-theme-secondary-bg-color: #f1f1f1;
-}
-
-/* Telegram MiniApp specific styles */
-@media (max-width: 768px) {
-  :root {
-    /* Use Telegram theme colors when available */
-    --color-bg: var(--tg-theme-bg-color, #1A1A2E);
-    --color-text: var(--tg-theme-text-color, #E0E0E0);
-    --color-heading: var(--tg-theme-text-color, #FFFFFF);
-    --color-primary: var(--tg-theme-button-color, #007BFF);
-  }
-  
-  body {
-    /* Ensure proper viewport handling in Telegram */
-    height: 100vh;
-    overflow-x: hidden;
-    -webkit-overflow-scrolling: touch;
-  }
-  
-  .container {
-    /* Better mobile layout for Telegram */
-    margin: 10px auto;
-    padding: 0 10px;
-    max-width: 100%;
-  }
 }
 
 body {
@@ -46,7 +14,6 @@ body {
   color: var(--color-text);
   font-family: Arial, sans-serif;
 }
-
 
 .container {
   font-family: Arial, sans-serif;

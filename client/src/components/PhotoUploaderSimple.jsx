@@ -5,12 +5,29 @@ import { API } from '../api';
 
 /**
  * Mobile-friendly photo uploader (up to 5 images).
- * Works in MiniApp web-views because the clickable element IS the <input> itself (wrapped by label).
+ * Works in MiniApp web-views and regular browsers.
+ * Gallery only - no camera access.
  */
 export default function PhotoUploaderSimple({ photos = [], onChange }) {
   const MAX_UPLOAD_MB = 6;
-  const isTg = !!window?.Telegram?.WebApp;
   const [uploading, setUploading] = useState(false);
+
+  // Detect if we're in Telegram MiniApp on mobile
+  const isMobileTg = () => {
+    const tg = window?.Telegram?.WebApp;
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const result = tg && isMobile;
+    
+    // Debug info
+    console.log('Mobile Telegram detection:', {
+      hasTelegram: !!tg,
+      isMobile: isMobile,
+      userAgent: navigator.userAgent,
+      result: result
+    });
+    
+    return result;
+  };
 
   const handleChoose = async (e) => {
     const files = Array.from(e.target.files);
@@ -63,7 +80,6 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
           const res = await fetch(`${API}/api/upload`, { 
             method: 'POST', 
             body: fd,
-            // Add headers for better compatibility
             headers: {
               'Accept': 'application/json',
             }
@@ -111,6 +127,29 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
     e.target.value = '';
   };
 
+  const handleMobileUpload = () => {
+    try {
+      // For mobile Telegram MiniApp, create a more compatible file input
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.multiple = true;
+      
+      // Important: Don't use capture attribute on mobile Telegram
+      // This can cause issues with file selection
+      
+      input.onchange = handleChoose;
+      
+      // Trigger file selection
+      input.click();
+      
+      console.log('Mobile upload triggered');
+    } catch (error) {
+      console.error('Mobile upload error:', error);
+      alert('Ошибка при выборе файлов. Попробуйте ещё раз.');
+    }
+  };
+
   const remove = (idx) => {
     const item = photos[idx];
     if (item?.url?.startsWith('blob:')) URL.revokeObjectURL(item.url);
@@ -142,25 +181,43 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
         <label className={`add-photo ${uploading ? 'uploading' : ''}`}>
           <span className="plus">+</span>
           <span className="txt">
-            {uploading ? 'Загрузка...' : 'Добавьте фотографии'}
+            {uploading ? 'Загрузка...' : 'Выберите фото из галереи'}
           </span>
-          <input
-            type="file"
-            accept="image/*"
-            multiple
-            // Better mobile camera handling
-            capture={isTg ? undefined : 'environment'}
-            onChange={handleChoose}
-            disabled={uploading}
-            style={{
-              position: 'absolute',
-              inset: 0,
-              opacity: 0,
-              width: '100%',
-              height: '100%',
-              cursor: uploading ? 'not-allowed' : 'pointer',
-            }}
-          />
+          {isMobileTg() ? (
+            // Special handling for mobile Telegram MiniApp
+            <button
+              type="button"
+              onClick={handleMobileUpload}
+              disabled={uploading}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                opacity: 0,
+                width: '100%',
+                height: '100%',
+                cursor: uploading ? 'not-allowed' : 'pointer',
+                border: 'none',
+                background: 'transparent',
+              }}
+            />
+          ) : (
+            // Regular file input for desktop and other browsers
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleChoose}
+              disabled={uploading}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                opacity: 0,
+                width: '100%',
+                height: '100%',
+                cursor: uploading ? 'not-allowed' : 'pointer',
+              }}
+            />
+          )}
         </label>
       )}
     </div>

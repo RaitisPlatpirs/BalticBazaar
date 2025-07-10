@@ -4,68 +4,28 @@ import './PhotoUploader.css';
 import { API } from '../api';
 
 /**
- * Telegram MiniApp specific photo uploader that uses Telegram's native photo picker
+ * Telegram MiniApp specific photo uploader with simplified approach
  */
 export default function PhotoUploaderTelegram({ photos = [], onChange }) {
   const MAX_UPLOAD_MB = 6;
   const [uploading, setUploading] = useState(false);
 
-  const handleTelegramPhoto = async () => {
-    const tg = window?.Telegram?.WebApp;
-    if (!tg) {
-      alert('Telegram WebApp не доступен');
-      return;
-    }
-
-    try {
-      setUploading(true);
-      
-      // Use Telegram's native photo picker
-      const result = await tg.showPopup({
-        title: 'Выберите фотографии',
-        message: 'Выберите до 5 фотографий для загрузки',
-        buttons: [
-          { id: 'camera', type: 'camera', text: 'Сделать фото' },
-          { id: 'gallery', type: 'gallery', text: 'Выбрать из галереи' },
-          { id: 'cancel', type: 'cancel', text: 'Отмена' }
-        ]
-      });
-
-      if (result === 'camera' || result === 'gallery') {
-        // Telegram will handle the file selection
-        // We need to listen for the file input change
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.accept = 'image/*';
-        input.multiple = true;
-        input.capture = result === 'camera' ? 'environment' : undefined;
-        
-        input.onchange = async (e) => {
-          await processFiles(Array.from(e.target.files || []));
-        };
-        
-        input.click();
-      }
-    } catch (error) {
-      console.error('Telegram photo picker error:', error);
-      // Fallback to regular file input
-      fallbackToRegularUpload();
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const fallbackToRegularUpload = () => {
+  const handlePhotoUpload = () => {
+    // Create a hidden file input
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
     input.multiple = true;
-    input.capture = 'environment';
+    
+    // In Telegram MiniApp, don't use capture attribute as it can cause issues
+    // Let user choose between camera and gallery
+    input.capture = undefined;
     
     input.onchange = async (e) => {
       await processFiles(Array.from(e.target.files || []));
     };
     
+    // Trigger file selection
     input.click();
   };
 
@@ -195,11 +155,11 @@ export default function PhotoUploaderTelegram({ photos = [], onChange }) {
         <label className={`add-photo ${uploading ? 'uploading' : ''}`}>
           <span className="plus">+</span>
           <span className="txt">
-            {uploading ? 'Загрузка...' : 'Добавьте фотографии'}
+            {uploading ? 'Загрузка...' : 'Выберите фото из галереи'}
           </span>
           <button
             type="button"
-            onClick={handleTelegramPhoto}
+            onClick={handlePhotoUpload}
             disabled={uploading}
             style={{
               position: 'absolute',
