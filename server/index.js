@@ -20,10 +20,13 @@ app.use((req,res,next)=>{
 const PORT = process.env.PORT || 4001;
 
 app.use(cors());
+// directory where uploaded images are stored (defaults to server/uploads or a custom volume path)
+const UPLOADS_ROOT = path.join(process.env.UPLOAD_DIR || __dirname, 'uploads');
+
 // serve client assets (placeholder image)
 app.use('/assets', express.static(path.join(__dirname, 'assets')));
 // serve uploaded images
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/uploads', express.static(UPLOADS_ROOT));
 
 app.use(bodyParser.json());
 
@@ -35,10 +38,10 @@ initDb().then(() => console.log('DB synced'));
   
   
 
-// File upload (max 5MB per image)
+// File upload (max 20MB per image)
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    const dir = path.join(__dirname, 'uploads');
+    const dir = UPLOADS_ROOT;
     const fs = require('fs');
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     cb(null, dir);
@@ -49,7 +52,7 @@ const storage = multer.diskStorage({
     cb(null, unique);
   }
 });
-const upload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024 } });
+const upload = multer({ storage, limits: { fileSize: 20 * 1024 * 1024 } });
 
 app.post('/api/upload', upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'file required' });

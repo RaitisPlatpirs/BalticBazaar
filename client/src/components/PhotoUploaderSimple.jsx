@@ -1,4 +1,5 @@
 import React from 'react';
+import imageCompression from 'browser-image-compression';
 import './PhotoUploader.css';
 import { API } from '../api';
 
@@ -8,19 +9,36 @@ import { API } from '../api';
  * Works in MiniApp web-views because the clickable element IS the <input> itself (wrapped by label).
  */
 export default function PhotoUploaderSimple({ photos = [], onChange }) {
-  const handleChoose = (e) => {
+  const MAX_UPLOAD_MB = 6;
+  const isTg = !!window?.Telegram?.WebApp;
+
+  const handleChoose = async (e) => {
     const files = Array.from(e.target.files);
     if (!files.length) return;
     const remain = 5 - photos.length;
     const selected = files.slice(0, remain);
-    selected.forEach((file, selIdx) => {
-      const localUrl = URL.createObjectURL(file);
+    for (const file of selected) {
+            let processed = file;
+      if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+        try {
+          processed = await imageCompression(file, {
+            maxSizeMB: MAX_UPLOAD_MB,
+            maxWidthOrHeight: 1600,
+            useWebWorker: true,
+          });
+        } catch (err) {
+          console.error('compression error', err);
+        }
+      }
+
+      const localUrl = URL.createObjectURL(processed);
             // add local preview first
-      onChange(curr => [...curr, { file, url: localUrl }]);
+      // preview with processed file reference
+      onChange(curr => [...curr, { file: processed, url: localUrl }]);
 
       (async () => {
         const fd = new FormData();
-        fd.append('file', file);
+                fd.append('file', processed);
         try {
           const res = await fetch(`${API}/api/upload`, { method: 'POST', body: fd });
           const j = await res.json();
@@ -42,7 +60,7 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
           console.error(err);
         }
       })();
-    });
+    }
     e.target.value = '';
   };
 
@@ -69,7 +87,7 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
             type="file"
             accept="image/*"
             multiple
-            capture="environment"
+            capture={isTg ? undefined : 'environment'}
             onChange={handleChoose}
             style={{
               position: 'absolute',

@@ -9,6 +9,9 @@ primary_region = 'fra'
 [build]
   dockerfile = 'Dockerfile'
 
+[deploy]
+  strategy = "immediate"
+
 [http_service]
   internal_port = 4001
   force_https = true
@@ -16,6 +19,15 @@ primary_region = 'fra'
   auto_start_machines = true
   min_machines_running = 0
   processes = ['app']
+
+[[mounts]]
+  source="dbdata"
+  destination="/data"
+  processes = ["app"]
+
+[env]
+  DB_PATH = "/data/market.db"
+  UPLOAD_DIR = "/data"       # картинки пойдут в /data/uploads на томе
 
 [[vm]]
   memory = '1gb'
