@@ -1,0 +1,93 @@
+.country-select {
+  position: relative;
+  width: 160px; /* width equal to longest option "Прибалтика" */
+}
+
+.country-select__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: var(--color-card);
+  border: none;
+  border-radius: 15px;
+  padding: 6px 14px;
+  color: var(--color-text);
+  cursor: pointer;
+  font-weight: 500;
+  transition: background 0.2s;
+}
+
+.country-select__toggle:hover {
+  background: #3a3a55;
+}
+
+.icon-pin {
+  color: var(--color-primary);
+  font-size: 18px;
+}
+
+.icon-chevron {
+  transition: transform 0.2s;
+  font-size: 12px;
+}
+
+.icon-chevron.open {
+  transform: rotate(180deg);
+}
+
+/* Dropdown */
+.country-select__list {
+  width: 100%;
+  box-sizing: border-box;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 100%;
+  background: #2f2f4f;
+  box-shadow: 0px 4px 15px rgba(0, 0, 0, 0.2);
+  border-radius: 10px;
+  padding: 0;
+  list-style: none;
+  z-index: 100;
+  animation: fadeIn 0.25s ease-out;
+}
+
+.country-select__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 15px;
+  cursor: pointer;
+  color: var(--color-text);
+  font-size: 14px;
+  transition: background 0.15s;
+}
+
+.country-select__item:hover {
+  background: #44446a;
+}
+
+.country-select__item.active {
+  font-weight: 600;
+}
+
+.flag {
+  font-size: 18px;
+}
+
+.check {
+  margin-left: auto;
+  color: var(--color-secondary);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scaleY(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}

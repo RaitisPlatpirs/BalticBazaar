@@ -1,0 +1,130 @@
+const express = require('express');
+const cors = require('cors');
+const path = require('path');
+const bodyParser = require('body-parser');
+
+
+
+const { initDb, models, sequelize } = require('./models');
+
+const app = express();
+// simple CORS for dev / ngrok
+app.use((req,res,next)=>{
+  res.set('Access-Control-Allow-Origin','*');
+  res.set('Access-Control-Allow-Methods','GET,POST,PUT,DELETE,OPTIONS');
+  res.set('Access-Control-Allow-Headers','Content-Type,Authorization');
+  if(req.method==='OPTIONS') return res.sendStatus(204);
+  next();
+});
+const PORT = process.env.PORT || 4001;
+
+app.use(cors());
+// serve client assets (placeholder image)
+app.use('/assets', express.static(path.join(__dirname, 'assets')));
+
+app.use(bodyParser.json());
+
+// Init DB
+initDb().then(() => console.log('DB synced'));
+  
+    
+  
+  
+  
+
+// Routes
+app.get('/api/banners', async (req, res) => {
+  const banners = await models.Banner.findAll({ order: [['order_index', 'ASC']] });
+  res.json(banners);
+});
+
+//app.get('/api/categories', async (req, res) => {
+//  const cats = await models.Category.findAll();
+//  res.json(cats);
+//});
+
+app.get('/api/products', async (req, res) => {
+  console.log('Get products query', req.query);
+  const { sort = 'createdAt', limit = 20, offset = 0, category, query, country } = req.query;
+  const where = {};
+  if (category) where.category = category;
+  if (country && country !== 'baltic') {
+    const { Op } = require('sequelize');
+    where.country = country.toUpperCase();
+  }
+  if (query) where.title = { [require('sequelize').Op.like]: `%${query}%` };
+  const products = await models.Product.findAll({ where, limit: +limit, offset: +offset, order: [[sort, 'DESC']], include: models.Image });
+  res.json(products);
+});
+
+
+
+// Create product
+app.post('/api/products', async (req, res) => {
+  const { title, description, price, category, country, city, images = [] } = req.body;
+  const allowedCountries = ['LV','LT','EE'];
+  if (!country || !allowedCountries.includes(country)) {
+    return res.status(400).json({ error: 'country required (LV|LT|EE)' });
+  }
+  if (!title || !price) return res.status(400).json({ error: 'title & price required' });
+  const product = await models.Product.create({ title, description, price, category, country, city, seller_id: null }); // TODO auth user
+  if (images.length) {
+    await models.Image.bulkCreate(images.map((url, i) => ({ url, order_index: i, product_id: product.id })));
+  } else {
+    // add default placeholder image
+    const proto = req.headers['x-forwarded-proto'] || req.protocol;
+    const host = req.headers['x-forwarded-host'] || req.get('host');
+    const url = `${proto}://${host}/assets/no_photo/no_photo.jpg`;
+    await models.Image.create({ url, order_index: 0, product_id: product.id });
+  }
+  const full = await models.Product.findByPk(product.id, { include: models.Image });
+  res.status(201).json(full);
+});
+
+// Get single product
+app.get('/api/products/:id', async (req, res) => {
+  const product = await models.Product.findByPk(req.params.id, { include: models.Image });
+  if (!product) return res.status(404).json({ error: 'not found' });
+  res.json(product);
+});
+
+// Unique view counter
+app.post('/api/products/:id/view', async (req, res) => {
+  const id = parseInt(req.params.id,10);
+  if (Number.isNaN(id)) return res.status(400).json({ error: 'invalid id' });
+  const existing = await models.Product.findByPk(id);
+  if (!existing) return res.status(404).json({ error: 'product not found' });
+  const { userId } = req.body || {};
+  if (!userId) return res.status(400).json({ error: 'userId required' });
+  let created = false;
+  try {
+    const [uvRow, wasCreated] = await models.UniqueView.findOrCreate({ where: { product_id: id, user_id: userId } });
+    created = wasCreated;
+  } catch (err) {
+    if (err.name === 'SequelizeForeignKeyConstraintError') {
+      return res.status(409).json({ error: 'product not found for view' });
+    }
+    if (err.name !== 'SequelizeTimeoutError') throw err;
+  }
+  if (created) {
+    try {
+      // ensure NULL treated as 0
+await sequelize.query('UPDATE Products SET views = COALESCE(views,0)+1 WHERE id = :id', { replacements: { id } });
+    } catch (err) {
+      if (err.name !== 'SequelizeTimeoutError') throw err;
+    }
+  }
+  const product = await models.Product.findByPk(id);
+  res.json({ views: product ? product.views : 0 });
+});
+
+
+
+// Health check
+app.get('/', (req, res) => {
+  res.send('Telegram MiniApp Marketplace backend is running');
+});
+
+app.listen(PORT, () => {
+  console.log(`Server listening on port ${PORT}`);
+});

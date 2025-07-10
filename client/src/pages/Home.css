@@ -1,0 +1,38 @@
+.home-page {
+  
+  padding-bottom: 60px; /* space for bottom nav + extra scroll */
+}
+.banner-swiper {
+  margin: 0 10px 10px;
+  border-radius: 15px;
+  overflow: hidden;
+  width: calc(100% - 20px); /* full width minus margins */
+  height: 35vh; /* occupy large area; adjust as needed */
+}
+.banner-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.h-scroll {
+  position: relative;
+  display: flex;
+  overflow-x: auto;
+  gap: 8px;
+  padding: 8px;
+  mask-image: linear-gradient(90deg, transparent 0px, #000 20px, #000 calc(100% - 20px), transparent 100%);
+}
+
+section h2 {
+  margin: 17px 8px 4px;
+  color: var(--color-heading);
+}
+
+/* pagination dots */
+.swiper-pagination-bullet {
+  background: #9ca3af;
+  opacity: 1;
+}
+.swiper-pagination-bullet-active {
+  background: #9ca3af;
+}

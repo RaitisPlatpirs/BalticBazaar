@@ -1,0 +1,1 @@
+.dyn-field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}.dyn-field .field-label{font-size:14px;color:#888}.dyn-field .req{color:var(--color-primary);margin-left:2px}.dyn-field .input-field{padding:8px 10px;border:1px solid #ccc;border-radius:6px;font-size:14px;background:var(--color-card);color:var(--color-text)}

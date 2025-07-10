@@ -1,0 +1,26 @@
+.sell-banner {
+  margin: 10px;
+  background: var(--color-card);
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 16px;
+}
+.logo-text {
+  font-size: 26px;
+  color: var(--color-heading);
+  font-weight: 600;
+}
+.sell-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--color-secondary);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 16px;
+  cursor: pointer;
+  font-weight: 600;
+}

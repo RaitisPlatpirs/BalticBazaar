@@ -1,0 +1,56 @@
+.create-wrapper {
+  padding: 20px 20px 70px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.primary-btn{background:var(--color-primary);color:#fff;border:none;border-radius:15px;padding:10px 16px;font-size:16px;cursor:pointer;margin-top:12px}
+
+
+
+.create-header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 17px;
+}
+
+.primary-btn{background:var(--color-primary);color:#fff;border:none;border-radius:15px;padding:10px 16px;font-size:16px;cursor:pointer;margin-top:12px}
+
+.create-header .back-btn {
+  background: none;
+  border: 1px solid var(--color-primary);
+  color: var(--color-primary);
+  border-radius: 15px;
+  padding: 6px 12px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.primary-btn{background:var(--color-primary);color:#fff;border:none;border-radius:15px;padding:10px 16px;font-size:16px;cursor:pointer;margin-top:12px}
+
+.create-title {
+  font-size: 24px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.primary-btn{background:var(--color-primary);color:#fff;border:none;border-radius:15px;padding:10px 16px;font-size:16px;cursor:pointer;margin-top:12px}
+
+.field-label {
+  font-size: 14px;
+  margin-bottom: 4px;
+  color: #888;
+}
+
+.primary-btn{background:var(--color-primary);color:#fff;border:none;border-radius:15px;padding:10px 16px;font-size:16px;cursor:pointer;margin-top:12px}
+
+.select-field {
+  padding: 8px 10px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.primary-btn{background:var(--color-primary);color:#fff;border:none;border-radius:15px;padding:10px 16px;font-size:16px;cursor:pointer;margin-top:12px}
