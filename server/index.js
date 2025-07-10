@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const multer = require('multer');
 const bodyParser = require('body-parser');
 
 
@@ -21,6 +22,8 @@ const PORT = process.env.PORT || 4001;
 app.use(cors());
 // serve client assets (placeholder image)
 app.use('/assets', express.static(path.join(__dirname, 'assets')));
+// serve uploaded images
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 app.use(bodyParser.json());
 
@@ -31,6 +34,30 @@ initDb().then(() => console.log('DB synced'));
   
   
   
+
+// File upload (max 5MB per image)
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    const dir = path.join(__dirname, 'uploads');
+    const fs = require('fs');
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    cb(null, dir);
+  },
+  filename: function (req, file, cb) {
+    const ext = path.extname(file.originalname);
+    const unique = Date.now() + '-' + Math.round(Math.random() * 1e9) + ext;
+    cb(null, unique);
+  }
+});
+const upload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024 } });
+
+app.post('/api/upload', upload.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'file required' });
+  const proto = req.headers['x-forwarded-proto'] || req.protocol;
+  const host = req.headers['x-forwarded-host'] || req.get('host');
+  const url = `${proto}://${host}/uploads/${req.file.filename}`;
+  res.json({ url });
+});
 
 // Routes
 app.get('/api/banners', async (req, res) => {

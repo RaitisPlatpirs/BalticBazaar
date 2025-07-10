@@ -1,5 +1,6 @@
 const path = require('path');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
+const webpack = require('webpack');
 
 module.exports = {
   entry: './src/index.js',
@@ -37,12 +38,15 @@ module.exports = {
     new HtmlWebpackPlugin({
       template: './public/index.html',
     }),
+    new webpack.DefinePlugin({
+      'process.env.REACT_APP_API': JSON.stringify(process.env.REACT_APP_API || '')
+    }),
   ],
   devServer: {
     port: 3000,
     allowedHosts: 'all', // allow requests from any hostname (e.g., ngrok tunnel)
     proxy: {
-      '/api': 'http://localhost:4001',
+      '/api': process.env.API_PROXY || 'http://localhost:4001',
     },
     historyApiFallback: true,
   },

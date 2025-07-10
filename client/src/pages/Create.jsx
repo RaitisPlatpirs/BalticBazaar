@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import CategorySelector from '../components/CategorySelector';
 import DropdownSelect from '../components/DropdownSelect';
 import DynamicField from '../components/DynamicField';
+import PhotoUploader from '../components/PhotoUploader';
 import { useNavigate } from 'react-router-dom';
 import { API } from '../api';
 import './Create.css';
@@ -599,8 +600,9 @@ export default function Create() {
       {/* Dynamic fields */}
       {subcategory && (!hasThirdLevel || subSubcategory) && (
         <>
-          <h3 className="create-title" style={{fontSize: '18px'}}>Детали</h3>
-          {/* Фото */}
+          <h3 className="create-title" style={{fontSize: '18px'}}>Фотографии</h3>
+          <PhotoUploader photos={photos} onChange={setPhotos} />
+          <h3 className="create-title" style={{fontSize: '18px', marginTop:'16px'}}>Детали</h3>
           
           {fields.map(field => (
             <DynamicField key={field.name} field={field} value={formData[field.name]} onChange={handleFieldChange} />

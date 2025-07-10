@@ -1,0 +1,8 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[context.production.environment]
+  NODE_VERSION = "22"
+# Uncomment and set if you want to override API base in production
+#  REACT_APP_API = "https://market-backend.fly.dev"
