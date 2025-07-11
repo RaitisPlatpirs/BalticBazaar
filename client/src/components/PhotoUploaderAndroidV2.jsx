@@ -29,7 +29,12 @@ export default function PhotoUploaderAndroidV2({ photos = [], onChange }) {
     input.type = 'file';
     input.accept = 'image/*';
     input.multiple = true;
-    
+    // The input must be in the DOM for Android Chrome / Telegram WebView to register the click.
+    input.style.position = 'fixed';
+    input.style.opacity = 0;
+    input.style.pointerEvents = 'none';
+    document.body.appendChild(input);
+
     // Different approaches for different methods
     switch (method) {
       case 'camera':
@@ -130,9 +135,15 @@ export default function PhotoUploaderAndroidV2({ photos = [], onChange }) {
       
       setIsProcessing(false);
       if (e.target) e.target.value = '';
+      // Clean up the temporary input element
+      if (input && input.parentNode) {
+        input.parentNode.removeChild(input);
+      }
     };
     
-    input.click();
+    // Trigger file picker
+    // Use setTimeout to ensure the element is fully attached before click
+    setTimeout(() => input.click(), 50);
   };
 
   const remove = (idx) => {
