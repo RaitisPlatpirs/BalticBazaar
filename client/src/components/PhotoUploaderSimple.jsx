@@ -12,6 +12,8 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
   const MAX_UPLOAD_MB = 6;
   const isTg = !!window?.Telegram?.WebApp;
   const [apiSupported, setApiSupported] = useState(true);
+  const [permissionsGranted, setPermissionsGranted] = useState(false);
+  const [showPermissionRequest, setShowPermissionRequest] = useState(false);
 
   // Debug info on component mount
   useEffect(() => {
@@ -33,7 +35,57 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
       console.error('Required APIs not supported:', { hasFileAPI, hasBlobAPI });
       setApiSupported(false);
     }
+
+    // Request permissions for Telegram MiniApps
+    if (isTg && window.Telegram?.WebApp) {
+      requestTelegramPermissions();
+    }
   }, []);
+
+  const requestTelegramPermissions = async () => {
+    try {
+      console.log('Requesting Telegram permissions...');
+      
+      // For Telegram MiniApps, we can use their specific API
+      if (isTg && window.Telegram?.WebApp) {
+        // Try to expand the MiniApp to full height (this can help with permissions)
+        try {
+          window.Telegram.WebApp.expand();
+          console.log('Telegram WebApp expanded');
+        } catch (e) {
+          console.log('Could not expand WebApp:', e);
+        }
+        
+        // Request camera and microphone permissions (this can help with file access)
+        if (navigator.permissions) {
+          const cameraPermission = await navigator.permissions.query({ name: 'camera' });
+          const microphonePermission = await navigator.permissions.query({ name: 'microphone' });
+          
+          console.log('Camera permission:', cameraPermission.state);
+          console.log('Microphone permission:', microphonePermission.state);
+          
+          if (cameraPermission.state === 'granted' || microphonePermission.state === 'granted') {
+            setPermissionsGranted(true);
+          } else {
+            setShowPermissionRequest(true);
+          }
+        } else {
+          // Fallback for browsers without permissions API
+          setPermissionsGranted(true);
+        }
+      } else {
+        setPermissionsGranted(true);
+      }
+    } catch (error) {
+      console.error('Error requesting permissions:', error);
+      setPermissionsGranted(true); // Continue anyway
+    }
+  };
+
+  const handlePermissionGrant = () => {
+    setShowPermissionRequest(false);
+    setPermissionsGranted(true);
+  };
 
   const handleChoose = async (e) => {
     const files = Array.from(e.target.files);
@@ -41,12 +93,27 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
     
     console.log('Selected files:', files.length, 'files');
     console.log('Is Telegram MiniApp:', isTg);
+    console.log('Permissions granted:', permissionsGranted);
     console.log('Files details:', files.map(f => ({
       name: f.name,
       size: f.size,
       type: f.type,
       lastModified: f.lastModified
     })));
+    
+    // For Telegram MiniApps, try to use their file API if available
+    if (isTg && window.Telegram?.WebApp?.showPopup) {
+      try {
+        // Show a popup to inform user about file selection
+        window.Telegram.WebApp.showPopup({
+          title: 'Загрузка файлов',
+          message: `Выбрано файлов: ${files.length}`,
+          buttons: [{ type: 'ok' }]
+        });
+      } catch (e) {
+        console.log('Could not show popup:', e);
+      }
+    }
     
     const remain = 5 - photos.length;
     const selected = files.slice(0, remain);
@@ -71,6 +138,12 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
       // Create local preview URL with error handling
       let localUrl;
       try {
+        // Check if file is actually readable
+        if (!file || file.size === 0) {
+          console.error('Invalid file:', file);
+          continue;
+        }
+        
         localUrl = URL.createObjectURL(processed);
         console.log('Created local URL:', localUrl);
       } catch (err) {
@@ -89,6 +162,16 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
           reader.readAsDataURL(processed);
         } catch (readErr) {
           console.error('Error reading file as data URL:', readErr);
+          
+          // Show error to user in Telegram MiniApp
+          if (isTg && window.Telegram?.WebApp?.showAlert) {
+            try {
+              window.Telegram.WebApp.showAlert('Ошибка при чтении файла. Попробуйте выбрать другой файл.');
+            } catch (e) {
+              console.log('Could not show alert:', e);
+            }
+          }
+          
           continue; // Skip this file
         }
       }
@@ -176,6 +259,37 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
       <div className="photo-uploader">
         <div style={{ color: 'red', padding: '20px', textAlign: 'center' }}>
           Ваш браузер не поддерживает загрузку файлов. Пожалуйста, обновите браузер или используйте другое устройство.
+        </div>
+      </div>
+    );
+  }
+
+  if (showPermissionRequest) {
+    return (
+      <div className="photo-uploader">
+        <div style={{ 
+          padding: '20px', 
+          textAlign: 'center',
+          border: '2px dashed #bbb',
+          borderRadius: '8px',
+          backgroundColor: '#f9f9f9'
+        }}>
+          <h4>Разрешение на доступ к файлам</h4>
+          <p>Для загрузки фотографий необходимо разрешить доступ к файловой системе.</p>
+          <button 
+            onClick={handlePermissionGrant}
+            style={{
+              background: '#007bff',
+              color: 'white',
+              border: 'none',
+              padding: '10px 20px',
+              borderRadius: '5px',
+              cursor: 'pointer',
+              marginTop: '10px'
+            }}
+          >
+            Разрешить доступ
+          </button>
         </div>
       </div>
     );
