@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import imageCompression from 'browser-image-compression';
 import './PhotoUploader.css';
 import { API } from '../api';
+import PhotoUploaderAndroid from './PhotoUploaderAndroid';
 
 
 /**
@@ -14,6 +15,7 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
   const [apiSupported, setApiSupported] = useState(true);
   const [permissionsGranted, setPermissionsGranted] = useState(false);
   const [showPermissionRequest, setShowPermissionRequest] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
 
   // Check if running on Android
   const isAndroid = () => {
@@ -101,6 +103,9 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
 
   const handleAndroidFileSelect = (e) => {
     e.preventDefault();
+    e.stopPropagation();
+    
+    console.log('Android file select triggered');
     
     // Create a new file input specifically for Android
     const input = document.createElement('input');
@@ -114,16 +119,34 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
     input.setAttribute('data-accept', 'image/*');
     input.setAttribute('data-multiple', 'true');
     
+    // Add Android-specific attributes
+    input.setAttribute('data-android', 'true');
+    
     input.onchange = handleChoose;
-    input.click();
+    
+    // Use setTimeout to ensure the click event is processed
+    setTimeout(() => {
+      input.click();
+    }, 100);
   };
 
   const handleChoose = async (e) => {
-    const files = Array.from(e.target.files);
-    if (!files.length) return;
+    if (isProcessing) {
+      console.log('Already processing files, skipping...');
+      return;
+    }
+    
+    const files = Array.from(e.target.files || []);
+    if (!files.length) {
+      console.log('No files selected');
+      return;
+    }
+    
+    setIsProcessing(true);
     
     console.log('Selected files:', files.length, 'files');
     console.log('Is Telegram MiniApp:', isTg);
+    console.log('Is Android Telegram:', isAndroidTg());
     console.log('Permissions granted:', permissionsGranted);
     console.log('Platform:', navigator.platform);
     console.log('User Agent:', navigator.userAgent);
@@ -278,7 +301,13 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
         }
       })();
     }
-    e.target.value = '';
+    
+    // Clear the input value
+    if (e.target) {
+      e.target.value = '';
+    }
+    
+    setIsProcessing(false);
   };
 
   const remove = (idx) => {
@@ -328,6 +357,11 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
     );
   }
 
+  // Use Android-specific component for Android Telegram MiniApps
+  if (isAndroidTg()) {
+    return <PhotoUploaderAndroid photos={photos} onChange={onChange} />;
+  }
+
   return (
     <div className="photo-uploader">
       {photos.map((p, i) => (
@@ -350,26 +384,30 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
       {photos.length < 5 && (
         <label 
           className="add-photo"
-          onClick={isAndroidTg() ? handleAndroidFileSelect : undefined}
+          style={{
+            pointerEvents: isProcessing ? 'none' : 'auto',
+            opacity: isProcessing ? 0.6 : 1
+          }}
         >
           <span className="plus">+</span>
-          <span className="txt">Добавьте фотографии</span>
-          {!isAndroidTg() && (
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              capture={isTg ? undefined : 'environment'}
-              onChange={handleChoose}
-              style={{
-                position: 'absolute',
-                inset: 0,
-                opacity: 0,
-                width: '100%',
-                height: '100%',
-              }}
-            />
-          )}
+          <span className="txt">
+            {isProcessing ? 'Обработка...' : 'Добавьте фотографии'}
+          </span>
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            capture={isTg ? undefined : 'environment'}
+            onChange={handleChoose}
+            disabled={isProcessing}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              opacity: 0,
+              width: '100%',
+              height: '100%',
+            }}
+          />
         </label>
       )}
     </div>
