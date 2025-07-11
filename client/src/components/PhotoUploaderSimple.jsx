@@ -3,6 +3,8 @@ import imageCompression from 'browser-image-compression';
 import './PhotoUploader.css';
 import { API } from '../api';
 import PhotoUploaderAndroid from './PhotoUploaderAndroid';
+import PhotoUploaderAndroidV2 from './PhotoUploaderAndroidV2';
+import PhotoUploaderTest from './PhotoUploaderTest';
 
 
 /**
@@ -359,7 +361,9 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
 
   // Use Android-specific component for Android Telegram MiniApps
   if (isAndroidTg()) {
-    return <PhotoUploaderAndroid photos={photos} onChange={onChange} />;
+    // Uncomment the line below to use test component for debugging
+    // return <PhotoUploaderTest photos={photos} onChange={onChange} />;
+    return <PhotoUploaderAndroidV2 photos={photos} onChange={onChange} />;
   }
 
   return (
