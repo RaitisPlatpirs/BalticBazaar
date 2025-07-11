@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import imageCompression from 'browser-image-compression';
 import './PhotoUploader.css';
 import { API } from '../api';
@@ -16,6 +16,42 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
   const addDebug = (message) => {
     setDebugInfo(prev => [...prev, `${new Date().toLocaleTimeString()}: ${message}`]);
     console.log(message);
+  };
+
+  // Add debug info on component mount
+  useEffect(() => {
+    addDebug(`Component mounted - User Agent: ${navigator.userAgent}`);
+    addDebug(`Is mobile: ${/Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)}`);
+    addDebug(`Is Telegram WebApp: ${window.Telegram && window.Telegram.WebApp ? 'Yes' : 'No'}`);
+    if (window.Telegram && window.Telegram.WebApp) {
+      addDebug(`Telegram WebApp version: ${window.Telegram.WebApp.version}`);
+      addDebug(`Telegram WebApp platform: ${window.Telegram.WebApp.platform}`);
+      
+      // Listen for Telegram WebApp events
+      window.Telegram.WebApp.onEvent('fileSelected', (files) => {
+        addDebug(`Telegram files selected: ${files.length} files`);
+        handleTelegramFiles(files);
+      });
+    }
+  }, []);
+
+  const handleTelegramFiles = async (files) => {
+    addDebug(`Processing ${files.length} Telegram files`);
+    
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      addDebug(`Processing file ${i + 1}: ${file.name} (${file.size} bytes)`);
+      
+      try {
+        // Convert Telegram file to standard File object if needed
+        const standardFile = file instanceof File ? file : new File([file], file.name, { type: file.type });
+        
+        // Process the file
+        await processFile(standardFile);
+      } catch (error) {
+        addDebug(`Error processing Telegram file ${i + 1}: ${error.message}`);
+      }
+    }
   };
 
   const handleFileSelect = async (e) => {
@@ -145,19 +181,78 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
   const handleClick = () => {
     addDebug('Upload button clicked');
     
-    // Create a new file input for each click to avoid caching issues
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.multiple = true;
-    
-    // Important: Don't use any capture attributes on mobile
-    // This can cause issues with file selection in Telegram MiniApp
-    
-    input.onchange = handleFileSelect;
-    
-    // Trigger file selection
-    input.click();
+    // Check if Telegram WebApp is available and try to use it
+    if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.showPopup) {
+      addDebug('Telegram WebApp detected, trying native file picker');
+      
+      // Try Telegram's native file picker first
+      try {
+        window.Telegram.WebApp.showPopup({
+          title: 'Выберите фото',
+          message: 'Выберите фотографии для загрузки',
+          buttons: [
+            {id: 'select_photos', type: 'select_photos', text: 'Выбрать фото'},
+            {id: 'cancel', type: 'cancel', text: 'Отмена'}
+          ]
+        }, (buttonId) => {
+          if (buttonId === 'select_photos') {
+            addDebug('Telegram file picker triggered');
+            // Telegram will handle file selection
+            return;
+          }
+        });
+        
+        // If Telegram method fails, fall back to standard input
+        setTimeout(() => {
+          addDebug('Falling back to standard file input');
+          createStandardFileInput();
+        }, 2000);
+        
+      } catch (telegramError) {
+        addDebug(`Telegram file picker failed: ${telegramError.message}`);
+        createStandardFileInput();
+      }
+    } else {
+      // Use standard file input
+      createStandardFileInput();
+    }
+  };
+
+  const createStandardFileInput = () => {
+    // Simple approach that works better on mobile
+    try {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.multiple = true;
+      
+      // Don't hide the input on mobile - let it be visible
+      if (!/Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)) {
+        input.style.position = 'absolute';
+        input.style.left = '-9999px';
+        input.style.top = '-9999px';
+      }
+      
+      input.onchange = handleFileSelect;
+      
+      // Add to DOM
+      document.body.appendChild(input);
+      
+      // Trigger click
+      input.click();
+      addDebug('File input created and clicked');
+      
+      // Remove from DOM after delay
+      setTimeout(() => {
+        if (document.body.contains(input)) {
+          document.body.removeChild(input);
+        }
+      }, 2000);
+      
+    } catch (error) {
+      addDebug(`Error creating file input: ${error.message}`);
+      alert('Не удалось открыть выбор файлов. Попробуйте обновить страницу.');
+    }
   };
 
   const remove = (idx) => {
@@ -214,27 +309,30 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
 
       {/* Debug panel */}
       {debugInfo.length > 0 && (
-        <div style={{ 
-          marginTop: '20px', 
-          padding: '10px', 
-          backgroundColor: '#f5f5f5', 
-          borderRadius: '8px',
-          fontSize: '12px',
-          maxHeight: '200px',
-          overflow: 'auto'
-        }}>
+        <div className="debug-panel">
           <h4>Отладочная информация:</h4>
-          {debugInfo.map((info, index) => (
-            <div key={index} style={{ marginBottom: '5px' }}>
-              {info}
-            </div>
-          ))}
-          <button 
-            onClick={() => setDebugInfo([])}
-            style={{ marginTop: '10px', padding: '5px 10px', fontSize: '10px' }}
-          >
-            Очистить логи
-          </button>
+          <div className="debug-logs">
+            {debugLogs.map((log, index) => (
+              <div key={index} className="debug-log">{log}</div>
+            ))}
+          </div>
+          <div style={{marginTop: '10px', display: 'flex', gap: '10px'}}>
+            <button 
+              onClick={() => {
+                addDebug('Test file dialog button clicked');
+                createStandardFileInput();
+              }}
+              style={{padding: '5px 10px', fontSize: '12px'}}
+            >
+              Тест файлового диалога
+            </button>
+            <button 
+              onClick={() => setDebugLogs([])}
+              style={{padding: '5px 10px', fontSize: '12px'}}
+            >
+              Очистить логи
+            </button>
+          </div>
         </div>
       )}
     </div>

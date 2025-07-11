@@ -116,3 +116,44 @@
   font-size: 12px;
   transition: color .2s;
 }
+
+/* Debug panel styles */
+.debug-panel {
+  margin-top: 20px;
+  padding: 15px;
+  background-color: #f8f9fa;
+  border: 1px solid #dee2e6;
+  border-radius: 8px;
+  font-size: 12px;
+  max-height: 300px;
+  overflow: auto;
+}
+
+.debug-panel h4 {
+  margin: 0 0 10px 0;
+  color: #495057;
+  font-size: 14px;
+}
+
+.debug-logs {
+  max-height: 200px;
+  overflow-y: auto;
+  background-color: #fff;
+  border: 1px solid #ced4da;
+  border-radius: 4px;
+  padding: 8px;
+}
+
+.debug-log {
+  margin-bottom: 4px;
+  padding: 2px 0;
+  border-bottom: 1px solid #f1f3f4;
+  word-break: break-all;
+  font-family: 'Courier New', monospace;
+  font-size: 11px;
+  color: #6c757d;
+}
+
+.debug-log:last-child {
+  border-bottom: none;
+}
