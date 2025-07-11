@@ -30,9 +30,16 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
   };
 
   const handleChoose = async (e) => {
-    const files = Array.from(e.target.files);
-    if (!files.length) return;
+    console.log('handleChoose triggered', e);
+    console.log('Files selected:', e.target.files);
     
+    const files = Array.from(e.target.files);
+    if (!files.length) {
+      console.log('No files selected');
+      return;
+    }
+    
+    console.log('Processing files:', files.length);
     const remain = 5 - photos.length;
     const selected = files.slice(0, remain);
     
@@ -40,22 +47,27 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
     
     try {
       for (const file of selected) {
+        console.log('Processing file:', file.name, file.size, file.type);
+        
         let processed = file;
         
         // Validate file type
         if (!file.type.startsWith('image/')) {
+          console.error('Invalid file type:', file.type);
           alert('Пожалуйста, выберите изображение');
           continue;
         }
         
         // Compress if too large
         if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+          console.log('File too large, compressing...');
           try {
             processed = await imageCompression(file, {
               maxSizeMB: MAX_UPLOAD_MB,
               maxWidthOrHeight: 1600,
               useWebWorker: true,
             });
+            console.log('Compression completed, new size:', processed.size);
           } catch (err) {
             console.error('compression error', err);
             alert('Ошибка сжатия изображения. Попробуйте другое фото.');
@@ -64,6 +76,7 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
         }
 
         const localUrl = URL.createObjectURL(processed);
+        console.log('Created local URL:', localUrl);
         
         // Add local preview first
         onChange(curr => [...curr, { 
@@ -74,8 +87,17 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
 
         // Upload to server
         try {
+          console.log('Starting upload to server...');
+          console.log('API URL:', API);
+          
           const fd = new FormData();
           fd.append('file', processed);
+          
+          // Log FormData contents for debugging
+          console.log('FormData entries:');
+          for (let [key, value] of fd.entries()) {
+            console.log(key, value instanceof File ? `${value.name} (${value.size} bytes)` : value);
+          }
           
           const res = await fetch(`${API}/api/upload`, { 
             method: 'POST', 
@@ -85,11 +107,18 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
             }
           });
           
+          console.log('Upload response status:', res.status);
+          console.log('Upload response headers:', Object.fromEntries(res.headers.entries()));
+          
           if (!res.ok) {
+            const errorText = await res.text();
+            console.error('Upload failed:', res.status, errorText);
             throw new Error(`HTTP ${res.status}: ${res.statusText}`);
           }
           
           const j = await res.json();
+          console.log('Upload response:', j);
+          
           if (j.url) {
             onChange(curr => {
               let replaced = false;
@@ -103,6 +132,7 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
               if (replaced) URL.revokeObjectURL(localUrl);
               return updated;
             });
+            console.log('Upload completed successfully');
           } else {
             throw new Error('No URL in response');
           }
@@ -129,6 +159,8 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
 
   const handleMobileUpload = () => {
     try {
+      console.log('handleMobileUpload triggered');
+      
       // For mobile Telegram MiniApp, create a more compatible file input
       const input = document.createElement('input');
       input.type = 'file';
@@ -138,9 +170,14 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
       // Important: Don't use capture attribute on mobile Telegram
       // This can cause issues with file selection
       
-      input.onchange = handleChoose;
+      input.onchange = (e) => {
+        console.log('Mobile input change event:', e);
+        console.log('Mobile files selected:', e.target.files);
+        handleChoose(e);
+      };
       
       // Trigger file selection
+      console.log('Triggering mobile file selection...');
       input.click();
       
       console.log('Mobile upload triggered');
