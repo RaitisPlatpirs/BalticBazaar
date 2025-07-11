@@ -52,21 +52,6 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
     if (isTg && window.Telegram?.WebApp) {
       requestTelegramPermissions();
     }
-
-    // Show special message for Android users
-    if (isAndroidTg() && window.Telegram?.WebApp?.showPopup) {
-      setTimeout(() => {
-        try {
-          window.Telegram.WebApp.showPopup({
-            title: 'Совет по загрузке',
-            message: 'Для загрузки фото нажмите "Browse" или "Файлы" вместо галереи',
-            buttons: [{ type: 'ok' }]
-          });
-        } catch (e) {
-          console.log('Could not show Android tip:', e);
-        }
-      }, 2000);
-    }
   }, []);
 
   const requestTelegramPermissions = async () => {
@@ -112,6 +97,25 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
   const handlePermissionGrant = () => {
     setShowPermissionRequest(false);
     setPermissionsGranted(true);
+  };
+
+  const handleAndroidFileSelect = (e) => {
+    e.preventDefault();
+    
+    // Create a new file input specifically for Android
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.multiple = true;
+    input.capture = false; // Explicitly disable capture
+    
+    // Force file picker mode
+    input.setAttribute('data-telegram-file-picker', 'true');
+    input.setAttribute('data-accept', 'image/*');
+    input.setAttribute('data-multiple', 'true');
+    
+    input.onchange = handleChoose;
+    input.click();
   };
 
   const handleChoose = async (e) => {
@@ -344,32 +348,28 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
       ))}
 
       {photos.length < 5 && (
-        <label className="add-photo">
+        <label 
+          className="add-photo"
+          onClick={isAndroidTg() ? handleAndroidFileSelect : undefined}
+        >
           <span className="plus">+</span>
-          <span className="txt">
-            {isAndroidTg() ? 'Выберите фото (Browse)' : 'Добавьте фотографии'}
-          </span>
-          <input
-            type="file"
-            accept="image/*"
-            multiple
-            // For Android Telegram MiniApps, don't use capture to force file picker
-            capture={isAndroidTg() ? undefined : (isTg ? undefined : 'environment')}
-            onChange={handleChoose}
-            style={{
-              position: 'absolute',
-              inset: 0,
-              opacity: 0,
-              width: '100%',
-              height: '100%',
-            }}
-            // Force file picker instead of gallery for Android Telegram MiniApps
-            {...(isAndroidTg() && {
-              'data-telegram-file-picker': 'true',
-              'data-accept': 'image/*',
-              'data-multiple': 'true'
-            })}
-          />
+          <span className="txt">Добавьте фотографии</span>
+          {!isAndroidTg() && (
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              capture={isTg ? undefined : 'environment'}
+              onChange={handleChoose}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                opacity: 0,
+                width: '100%',
+                height: '100%',
+              }}
+            />
+          )}
         </label>
       )}
     </div>
