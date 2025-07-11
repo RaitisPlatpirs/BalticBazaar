@@ -15,6 +15,16 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
   const [permissionsGranted, setPermissionsGranted] = useState(false);
   const [showPermissionRequest, setShowPermissionRequest] = useState(false);
 
+  // Check if running on Android
+  const isAndroid = () => {
+    return /Android/i.test(navigator.userAgent);
+  };
+
+  // Check if running on Android Telegram MiniApp
+  const isAndroidTg = () => {
+    return isTg && isAndroid();
+  };
+
   // Debug info on component mount
   useEffect(() => {
     console.log('PhotoUploader mounted:', {
@@ -24,7 +34,9 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
       platform: navigator.platform,
       vendor: navigator.vendor,
       fileApiSupported: !!window.File && !!window.FileReader && !!window.FileList,
-      blobApiSupported: !!window.Blob && !!window.URL && !!window.URL.createObjectURL
+      blobApiSupported: !!window.Blob && !!window.URL && !!window.URL.createObjectURL,
+      isAndroid: isAndroid(),
+      isAndroidTg: isAndroidTg()
     });
 
     // Check if required APIs are supported
@@ -39,6 +51,21 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
     // Request permissions for Telegram MiniApps
     if (isTg && window.Telegram?.WebApp) {
       requestTelegramPermissions();
+    }
+
+    // Show special message for Android users
+    if (isAndroidTg() && window.Telegram?.WebApp?.showPopup) {
+      setTimeout(() => {
+        try {
+          window.Telegram.WebApp.showPopup({
+            title: 'Совет по загрузке',
+            message: 'Для загрузки фото нажмите "Browse" или "Файлы" вместо галереи',
+            buttons: [{ type: 'ok' }]
+          });
+        } catch (e) {
+          console.log('Could not show Android tip:', e);
+        }
+      }, 2000);
     }
   }, []);
 
@@ -94,6 +121,8 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
     console.log('Selected files:', files.length, 'files');
     console.log('Is Telegram MiniApp:', isTg);
     console.log('Permissions granted:', permissionsGranted);
+    console.log('Platform:', navigator.platform);
+    console.log('User Agent:', navigator.userAgent);
     console.log('Files details:', files.map(f => ({
       name: f.name,
       size: f.size,
@@ -317,12 +346,15 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
       {photos.length < 5 && (
         <label className="add-photo">
           <span className="plus">+</span>
-          <span className="txt">Добавьте фотографии</span>
+          <span className="txt">
+            {isAndroidTg() ? 'Выберите фото (Browse)' : 'Добавьте фотографии'}
+          </span>
           <input
             type="file"
             accept="image/*"
             multiple
-            capture={isTg ? undefined : 'environment'}
+            // For Android Telegram MiniApps, don't use capture to force file picker
+            capture={isAndroidTg() ? undefined : (isTg ? undefined : 'environment')}
             onChange={handleChoose}
             style={{
               position: 'absolute',
@@ -331,6 +363,12 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
               width: '100%',
               height: '100%',
             }}
+            // Force file picker instead of gallery for Android Telegram MiniApps
+            {...(isAndroidTg() && {
+              'data-telegram-file-picker': 'true',
+              'data-accept': 'image/*',
+              'data-multiple': 'true'
+            })}
           />
         </label>
       )}
