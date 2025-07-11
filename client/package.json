@@ -15,7 +15,7 @@
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.23.0",
     "swiper": "^11.1.0",
-    "browser-image-compression": "^1.0.17"
+    "browser-image-compression": "^2.1.0"
   },
   "devDependencies": {
     "@babel/core": "^7.24.1",

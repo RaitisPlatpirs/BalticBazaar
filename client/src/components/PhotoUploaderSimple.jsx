@@ -1,339 +1,224 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import imageCompression from 'browser-image-compression';
 import './PhotoUploader.css';
 import { API } from '../api';
 
+
 /**
- * Universal photo uploader that works on all devices including mobile Telegram MiniApp
+ * Mobile-friendly photo uploader (up to 5 images).
+ * Works in MiniApp web-views because the clickable element IS the <input> itself (wrapped by label).
  */
 export default function PhotoUploaderSimple({ photos = [], onChange }) {
   const MAX_UPLOAD_MB = 6;
-  const [uploading, setUploading] = useState(false);
-  const [debugInfo, setDebugInfo] = useState([]);
-  const fileInputRef = useRef(null);
+  const isTg = !!window?.Telegram?.WebApp;
+  const [apiSupported, setApiSupported] = useState(true);
 
-  // Add debug info
-  const addDebug = (message) => {
-    setDebugInfo(prev => [...prev, `${new Date().toLocaleTimeString()}: ${message}`]);
-    console.log(message);
-  };
-
-  // Add debug info on component mount
+  // Debug info on component mount
   useEffect(() => {
-    addDebug(`Component mounted - User Agent: ${navigator.userAgent}`);
-    addDebug(`Is mobile: ${/Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)}`);
-    addDebug(`Is Telegram WebApp: ${window.Telegram && window.Telegram.WebApp ? 'Yes' : 'No'}`);
-    if (window.Telegram && window.Telegram.WebApp) {
-      addDebug(`Telegram WebApp version: ${window.Telegram.WebApp.version}`);
-      addDebug(`Telegram WebApp platform: ${window.Telegram.WebApp.platform}`);
-      
-      // Listen for Telegram WebApp events
-      window.Telegram.WebApp.onEvent('fileSelected', (files) => {
-        addDebug(`Telegram files selected: ${files.length} files`);
-        handleTelegramFiles(files);
-      });
+    console.log('PhotoUploader mounted:', {
+      isTg,
+      telegramWebApp: !!window?.Telegram?.WebApp,
+      userAgent: navigator.userAgent,
+      platform: navigator.platform,
+      vendor: navigator.vendor,
+      fileApiSupported: !!window.File && !!window.FileReader && !!window.FileList,
+      blobApiSupported: !!window.Blob && !!window.URL && !!window.URL.createObjectURL
+    });
+
+    // Check if required APIs are supported
+    const hasFileAPI = !!window.File && !!window.FileReader && !!window.FileList;
+    const hasBlobAPI = !!window.Blob && !!window.URL && !!window.URL.createObjectURL;
+    
+    if (!hasFileAPI || !hasBlobAPI) {
+      console.error('Required APIs not supported:', { hasFileAPI, hasBlobAPI });
+      setApiSupported(false);
     }
   }, []);
 
-  const handleTelegramFiles = async (files) => {
-    addDebug(`Processing ${files.length} Telegram files`);
+  const handleChoose = async (e) => {
+    const files = Array.from(e.target.files);
+    if (!files.length) return;
     
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      addDebug(`Processing file ${i + 1}: ${file.name} (${file.size} bytes)`);
-      
-      try {
-        // Convert Telegram file to standard File object if needed
-        const standardFile = file instanceof File ? file : new File([file], file.name, { type: file.type });
-        
-        // Process the file
-        await processFile(standardFile);
-      } catch (error) {
-        addDebug(`Error processing Telegram file ${i + 1}: ${error.message}`);
-      }
-    }
-  };
-
-  const handleFileSelect = async (e) => {
-    addDebug('File selection started');
+    console.log('Selected files:', files.length, 'files');
+    console.log('Is Telegram MiniApp:', isTg);
+    console.log('Files details:', files.map(f => ({
+      name: f.name,
+      size: f.size,
+      type: f.type,
+      lastModified: f.lastModified
+    })));
     
-    const files = Array.from(e.target.files || []);
-    if (!files.length) {
-      addDebug('No files selected');
-      return;
-    }
-
-    addDebug(`Selected ${files.length} files`);
     const remain = 5 - photos.length;
     const selected = files.slice(0, remain);
     
-    setUploading(true);
-    
-    try {
-      for (const file of selected) {
-        addDebug(`Processing file: ${file.name} (${file.size} bytes)`);
-        
-        let processed = file;
-        
-        // Validate file type
-        if (!file.type.startsWith('image/')) {
-          addDebug(`Invalid file type: ${file.type}`);
-          alert('Пожалуйста, выберите изображение');
-          continue;
-        }
-        
-        // Compress if too large
-        if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
-          addDebug('File too large, compressing...');
-          try {
-            processed = await imageCompression(file, {
-              maxSizeMB: MAX_UPLOAD_MB,
-              maxWidthOrHeight: 1600,
-              useWebWorker: false, // Disable web worker for better compatibility
-            });
-            addDebug(`Compression completed: ${processed.size} bytes`);
-          } catch (err) {
-            addDebug(`Compression error: ${err.message}`);
-            alert('Ошибка сжатия изображения. Попробуйте другое фото.');
-            continue;
-          }
-        }
-
-        const localUrl = URL.createObjectURL(processed);
-        addDebug(`Created local URL: ${localUrl}`);
-        
-        // Add local preview first
-        onChange(curr => [...curr, { 
-          file: processed, 
-          url: localUrl, 
-          uploading: true 
-        }]);
-
-        // Upload to server
+    for (const file of selected) {
+      console.log('Processing file:', file.name, file.size, file.type);
+      
+      let processed = file;
+      if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
         try {
-          addDebug('Starting server upload...');
+          processed = await imageCompression(file, {
+            maxSizeMB: MAX_UPLOAD_MB,
+            maxWidthOrHeight: 1600,
+            useWebWorker: false, // Disable web worker for better compatibility
+          });
+          console.log('File compressed:', processed.size);
+        } catch (err) {
+          console.error('compression error', err);
+        }
+      }
+
+      // Create local preview URL with error handling
+      let localUrl;
+      try {
+        localUrl = URL.createObjectURL(processed);
+        console.log('Created local URL:', localUrl);
+      } catch (err) {
+        console.error('Error creating object URL:', err);
+        // Fallback: try to read as data URL
+        try {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const dataUrl = e.target.result;
+            console.log('Created data URL fallback');
+            onChange(curr => [...curr, { file: processed, url: dataUrl }]);
+          };
+          reader.onerror = (e) => {
+            console.error('FileReader error:', e);
+          };
+          reader.readAsDataURL(processed);
+        } catch (readErr) {
+          console.error('Error reading file as data URL:', readErr);
+          continue; // Skip this file
+        }
+      }
+
+      // Add local preview first if we have a localUrl
+      if (localUrl) {
+        onChange(curr => [...curr, { file: processed, url: localUrl }]);
+      }
+
+      // Upload to server
+      (async () => {
+        const fd = new FormData();
+        fd.append('file', processed);
+        
+        try {
+          console.log('Uploading to:', `${API}/api/upload`);
           
-          const fd = new FormData();
-          fd.append('file', processed);
+          // Add additional headers for Telegram MiniApps
+          const headers = {
+            'Accept': 'application/json',
+          };
           
-          // Use absolute URL and add all necessary headers
-          const uploadUrl = `${API}/api/upload`;
-          addDebug(`Upload URL: ${uploadUrl}`);
+          // Add Telegram-specific headers if available
+          if (isTg && window.Telegram?.WebApp?.initData) {
+            headers['X-Telegram-Init-Data'] = window.Telegram.WebApp.initData;
+          }
           
-          const res = await fetch(uploadUrl, { 
+          // Create AbortController for timeout
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
+          
+          const res = await fetch(`${API}/api/upload`, { 
             method: 'POST', 
             body: fd,
-            // Remove headers that might cause issues on mobile
+            headers,
+            signal: controller.signal
           });
           
-          addDebug(`Upload response: ${res.status} ${res.statusText}`);
+          clearTimeout(timeoutId);
+          console.log('Upload response status:', res.status, res.statusText);
           
           if (!res.ok) {
             const errorText = await res.text();
-            addDebug(`Upload failed: ${errorText}`);
-            throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+            console.error('Upload error response:', errorText);
+            throw new Error(`HTTP ${res.status}: ${res.statusText} - ${errorText}`);
           }
           
           const j = await res.json();
-          addDebug(`Upload response data: ${JSON.stringify(j)}`);
+          console.log('Upload response:', j);
           
           if (j.url) {
             onChange(curr => {
               let replaced = false;
               const updated = curr.map(p => {
-                if (p.url === localUrl) {
+                if (p.url === localUrl || p.file === processed) {
                   replaced = true;
-                  return { ...p, url: j.url, uploading: false };
+                  return { ...p, url: j.url };
                 }
                 return p;
               });
-              if (replaced) URL.revokeObjectURL(localUrl);
+              if (replaced && localUrl) URL.revokeObjectURL(localUrl);
               return updated;
             });
-            addDebug('Upload completed successfully');
-          } else {
-            throw new Error('No URL in response');
           }
         } catch (err) {
-          addDebug(`Upload error: ${err.message}`);
-          // Remove failed upload from preview
-          onChange(curr => {
-            const filtered = curr.filter(p => p.url !== localUrl);
-            URL.revokeObjectURL(localUrl);
-            return filtered;
-          });
-          alert('Ошибка загрузки изображения. Попробуйте ещё раз.');
-        }
-      }
-    } catch (err) {
-      addDebug(`General error: ${err.message}`);
-      alert('Произошла ошибка при обработке изображений');
-    } finally {
-      setUploading(false);
-    }
-    
-    // Clear input
-    if (e.target) {
-      e.target.value = '';
-    }
-  };
-
-  const handleClick = () => {
-    addDebug('Upload button clicked');
-    
-    // Check if Telegram WebApp is available and try to use it
-    if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.showPopup) {
-      addDebug('Telegram WebApp detected, trying native file picker');
-      
-      // Try Telegram's native file picker first
-      try {
-        window.Telegram.WebApp.showPopup({
-          title: 'Выберите фото',
-          message: 'Выберите фотографии для загрузки',
-          buttons: [
-            {id: 'select_photos', type: 'select_photos', text: 'Выбрать фото'},
-            {id: 'cancel', type: 'cancel', text: 'Отмена'}
-          ]
-        }, (buttonId) => {
-          if (buttonId === 'select_photos') {
-            addDebug('Telegram file picker triggered');
-            // Telegram will handle file selection
-            return;
+          console.error('Upload error:', err);
+          if (err.name === 'AbortError') {
+            console.error('Upload timeout');
           }
-        });
-        
-        // If Telegram method fails, fall back to standard input
-        setTimeout(() => {
-          addDebug('Falling back to standard file input');
-          createStandardFileInput();
-        }, 2000);
-        
-      } catch (telegramError) {
-        addDebug(`Telegram file picker failed: ${telegramError.message}`);
-        createStandardFileInput();
-      }
-    } else {
-      // Use standard file input
-      createStandardFileInput();
-    }
-  };
-
-  const createStandardFileInput = () => {
-    // Simple approach that works better on mobile
-    try {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'image/*';
-      input.multiple = true;
-      
-      // Don't hide the input on mobile - let it be visible
-      if (!/Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)) {
-        input.style.position = 'absolute';
-        input.style.left = '-9999px';
-        input.style.top = '-9999px';
-      }
-      
-      input.onchange = handleFileSelect;
-      
-      // Add to DOM
-      document.body.appendChild(input);
-      
-      // Trigger click
-      input.click();
-      addDebug('File input created and clicked');
-      
-      // Remove from DOM after delay
-      setTimeout(() => {
-        if (document.body.contains(input)) {
-          document.body.removeChild(input);
+          // Keep local preview even if upload fails
         }
-      }, 2000);
-      
-    } catch (error) {
-      addDebug(`Error creating file input: ${error.message}`);
-      alert('Не удалось открыть выбор файлов. Попробуйте обновить страницу.');
+      })();
     }
+    e.target.value = '';
   };
 
   const remove = (idx) => {
     const item = photos[idx];
     if (item?.url?.startsWith('blob:')) URL.revokeObjectURL(item.url);
     onChange(photos.filter((_, i) => i !== idx));
-    addDebug(`Removed photo ${idx}`);
   };
+
+  if (!apiSupported) {
+    return (
+      <div className="photo-uploader">
+        <div style={{ color: 'red', padding: '20px', textAlign: 'center' }}>
+          Ваш браузер не поддерживает загрузку файлов. Пожалуйста, обновите браузер или используйте другое устройство.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="photo-uploader">
       {photos.map((p, i) => (
         <div className="photo-thumb" key={i}>
-          <img src={p.url} alt="preview" />
-          {p.uploading && (
-            <div className="upload-overlay">
-              <div className="upload-spinner"></div>
-            </div>
-          )}
-          <button 
-            type="button" 
-            className="remove-btn" 
-            onClick={() => remove(i)}
-            disabled={p.uploading}
-          >
-            ×
-          </button>
+          <img 
+            src={p.url} 
+            alt="preview" 
+            onError={(e) => {
+              console.error('Image load error:', p.url);
+              e.target.style.display = 'none';
+            }}
+            onLoad={() => {
+              console.log('Image loaded successfully:', p.url);
+            }}
+          />
+          <button type="button" className="remove-btn" onClick={() => remove(i)}>×</button>
         </div>
       ))}
 
       {photos.length < 5 && (
-        <label className={`add-photo ${uploading ? 'uploading' : ''}`}>
+        <label className="add-photo">
           <span className="plus">+</span>
-          <span className="txt">
-            {uploading ? 'Загрузка...' : 'Выберите фото из галереи'}
-          </span>
-          <button
-            type="button"
-            onClick={handleClick}
-            disabled={uploading}
+          <span className="txt">Добавьте фотографии</span>
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            capture={isTg ? undefined : 'environment'}
+            onChange={handleChoose}
             style={{
               position: 'absolute',
               inset: 0,
               opacity: 0,
               width: '100%',
               height: '100%',
-              cursor: uploading ? 'not-allowed' : 'pointer',
-              border: 'none',
-              background: 'transparent',
             }}
           />
         </label>
-      )}
-
-      {/* Debug panel */}
-      {debugInfo.length > 0 && (
-        <div className="debug-panel">
-          <h4>Отладочная информация:</h4>
-          <div className="debug-logs">
-            {debugLogs.map((log, index) => (
-              <div key={index} className="debug-log">{log}</div>
-            ))}
-          </div>
-          <div style={{marginTop: '10px', display: 'flex', gap: '10px'}}>
-            <button 
-              onClick={() => {
-                addDebug('Test file dialog button clicked');
-                createStandardFileInput();
-              }}
-              style={{padding: '5px 10px', fontSize: '12px'}}
-            >
-              Тест файлового диалога
-            </button>
-            <button 
-              onClick={() => setDebugLogs([])}
-              style={{padding: '5px 10px', fontSize: '12px'}}
-            >
-              Очистить логи
-            </button>
-          </div>
-        </div>
       )}
     </div>
   );
