@@ -1,45 +1,33 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import imageCompression from 'browser-image-compression';
 import './PhotoUploader.css';
 import { API } from '../api';
 
 /**
- * Mobile-friendly photo uploader (up to 5 images).
- * Works in MiniApp web-views and regular browsers.
- * Gallery only - no camera access.
+ * Universal photo uploader that works on all devices including mobile Telegram MiniApp
  */
 export default function PhotoUploaderSimple({ photos = [], onChange }) {
   const MAX_UPLOAD_MB = 6;
   const [uploading, setUploading] = useState(false);
+  const [debugInfo, setDebugInfo] = useState([]);
+  const fileInputRef = useRef(null);
 
-  // Detect if we're in Telegram MiniApp on mobile
-  const isMobileTg = () => {
-    const tg = window?.Telegram?.WebApp;
-    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-    const result = tg && isMobile;
-    
-    // Debug info
-    console.log('Mobile Telegram detection:', {
-      hasTelegram: !!tg,
-      isMobile: isMobile,
-      userAgent: navigator.userAgent,
-      result: result
-    });
-    
-    return result;
+  // Add debug info
+  const addDebug = (message) => {
+    setDebugInfo(prev => [...prev, `${new Date().toLocaleTimeString()}: ${message}`]);
+    console.log(message);
   };
 
-  const handleChoose = async (e) => {
-    console.log('handleChoose triggered', e);
-    console.log('Files selected:', e.target.files);
+  const handleFileSelect = async (e) => {
+    addDebug('File selection started');
     
-    const files = Array.from(e.target.files);
+    const files = Array.from(e.target.files || []);
     if (!files.length) {
-      console.log('No files selected');
+      addDebug('No files selected');
       return;
     }
-    
-    console.log('Processing files:', files.length);
+
+    addDebug(`Selected ${files.length} files`);
     const remain = 5 - photos.length;
     const selected = files.slice(0, remain);
     
@@ -47,36 +35,36 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
     
     try {
       for (const file of selected) {
-        console.log('Processing file:', file.name, file.size, file.type);
+        addDebug(`Processing file: ${file.name} (${file.size} bytes)`);
         
         let processed = file;
         
         // Validate file type
         if (!file.type.startsWith('image/')) {
-          console.error('Invalid file type:', file.type);
+          addDebug(`Invalid file type: ${file.type}`);
           alert('Пожалуйста, выберите изображение');
           continue;
         }
         
         // Compress if too large
         if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
-          console.log('File too large, compressing...');
+          addDebug('File too large, compressing...');
           try {
             processed = await imageCompression(file, {
               maxSizeMB: MAX_UPLOAD_MB,
               maxWidthOrHeight: 1600,
-              useWebWorker: true,
+              useWebWorker: false, // Disable web worker for better compatibility
             });
-            console.log('Compression completed, new size:', processed.size);
+            addDebug(`Compression completed: ${processed.size} bytes`);
           } catch (err) {
-            console.error('compression error', err);
+            addDebug(`Compression error: ${err.message}`);
             alert('Ошибка сжатия изображения. Попробуйте другое фото.');
             continue;
           }
         }
 
         const localUrl = URL.createObjectURL(processed);
-        console.log('Created local URL:', localUrl);
+        addDebug(`Created local URL: ${localUrl}`);
         
         // Add local preview first
         onChange(curr => [...curr, { 
@@ -87,37 +75,31 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
 
         // Upload to server
         try {
-          console.log('Starting upload to server...');
-          console.log('API URL:', API);
+          addDebug('Starting server upload...');
           
           const fd = new FormData();
           fd.append('file', processed);
           
-          // Log FormData contents for debugging
-          console.log('FormData entries:');
-          for (let [key, value] of fd.entries()) {
-            console.log(key, value instanceof File ? `${value.name} (${value.size} bytes)` : value);
-          }
+          // Use absolute URL and add all necessary headers
+          const uploadUrl = `${API}/api/upload`;
+          addDebug(`Upload URL: ${uploadUrl}`);
           
-          const res = await fetch(`${API}/api/upload`, { 
+          const res = await fetch(uploadUrl, { 
             method: 'POST', 
             body: fd,
-            headers: {
-              'Accept': 'application/json',
-            }
+            // Remove headers that might cause issues on mobile
           });
           
-          console.log('Upload response status:', res.status);
-          console.log('Upload response headers:', Object.fromEntries(res.headers.entries()));
+          addDebug(`Upload response: ${res.status} ${res.statusText}`);
           
           if (!res.ok) {
             const errorText = await res.text();
-            console.error('Upload failed:', res.status, errorText);
+            addDebug(`Upload failed: ${errorText}`);
             throw new Error(`HTTP ${res.status}: ${res.statusText}`);
           }
           
           const j = await res.json();
-          console.log('Upload response:', j);
+          addDebug(`Upload response data: ${JSON.stringify(j)}`);
           
           if (j.url) {
             onChange(curr => {
@@ -132,12 +114,12 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
               if (replaced) URL.revokeObjectURL(localUrl);
               return updated;
             });
-            console.log('Upload completed successfully');
+            addDebug('Upload completed successfully');
           } else {
             throw new Error('No URL in response');
           }
         } catch (err) {
-          console.error('Upload error:', err);
+          addDebug(`Upload error: ${err.message}`);
           // Remove failed upload from preview
           onChange(curr => {
             const filtered = curr.filter(p => p.url !== localUrl);
@@ -148,49 +130,41 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
         }
       }
     } catch (err) {
-      console.error('General error:', err);
+      addDebug(`General error: ${err.message}`);
       alert('Произошла ошибка при обработке изображений');
     } finally {
       setUploading(false);
     }
     
-    e.target.value = '';
+    // Clear input
+    if (e.target) {
+      e.target.value = '';
+    }
   };
 
-  const handleMobileUpload = () => {
-    try {
-      console.log('handleMobileUpload triggered');
-      
-      // For mobile Telegram MiniApp, create a more compatible file input
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'image/*';
-      input.multiple = true;
-      
-      // Important: Don't use capture attribute on mobile Telegram
-      // This can cause issues with file selection
-      
-      input.onchange = (e) => {
-        console.log('Mobile input change event:', e);
-        console.log('Mobile files selected:', e.target.files);
-        handleChoose(e);
-      };
-      
-      // Trigger file selection
-      console.log('Triggering mobile file selection...');
-      input.click();
-      
-      console.log('Mobile upload triggered');
-    } catch (error) {
-      console.error('Mobile upload error:', error);
-      alert('Ошибка при выборе файлов. Попробуйте ещё раз.');
-    }
+  const handleClick = () => {
+    addDebug('Upload button clicked');
+    
+    // Create a new file input for each click to avoid caching issues
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.multiple = true;
+    
+    // Important: Don't use any capture attributes on mobile
+    // This can cause issues with file selection in Telegram MiniApp
+    
+    input.onchange = handleFileSelect;
+    
+    // Trigger file selection
+    input.click();
   };
 
   const remove = (idx) => {
     const item = photos[idx];
     if (item?.url?.startsWith('blob:')) URL.revokeObjectURL(item.url);
     onChange(photos.filter((_, i) => i !== idx));
+    addDebug(`Removed photo ${idx}`);
   };
 
   return (
@@ -220,42 +194,48 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
           <span className="txt">
             {uploading ? 'Загрузка...' : 'Выберите фото из галереи'}
           </span>
-          {isMobileTg() ? (
-            // Special handling for mobile Telegram MiniApp
-            <button
-              type="button"
-              onClick={handleMobileUpload}
-              disabled={uploading}
-              style={{
-                position: 'absolute',
-                inset: 0,
-                opacity: 0,
-                width: '100%',
-                height: '100%',
-                cursor: uploading ? 'not-allowed' : 'pointer',
-                border: 'none',
-                background: 'transparent',
-              }}
-            />
-          ) : (
-            // Regular file input for desktop and other browsers
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={handleChoose}
-              disabled={uploading}
-              style={{
-                position: 'absolute',
-                inset: 0,
-                opacity: 0,
-                width: '100%',
-                height: '100%',
-                cursor: uploading ? 'not-allowed' : 'pointer',
-              }}
-            />
-          )}
+          <button
+            type="button"
+            onClick={handleClick}
+            disabled={uploading}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              opacity: 0,
+              width: '100%',
+              height: '100%',
+              cursor: uploading ? 'not-allowed' : 'pointer',
+              border: 'none',
+              background: 'transparent',
+            }}
+          />
         </label>
+      )}
+
+      {/* Debug panel */}
+      {debugInfo.length > 0 && (
+        <div style={{ 
+          marginTop: '20px', 
+          padding: '10px', 
+          backgroundColor: '#f5f5f5', 
+          borderRadius: '8px',
+          fontSize: '12px',
+          maxHeight: '200px',
+          overflow: 'auto'
+        }}>
+          <h4>Отладочная информация:</h4>
+          {debugInfo.map((info, index) => (
+            <div key={index} style={{ marginBottom: '5px' }}>
+              {info}
+            </div>
+          ))}
+          <button 
+            onClick={() => setDebugInfo([])}
+            style={{ marginTop: '10px', padding: '5px 10px', fontSize: '10px' }}
+          >
+            Очистить логи
+          </button>
+        </div>
       )}
     </div>
   );

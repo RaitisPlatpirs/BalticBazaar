@@ -12,8 +12,9 @@ const app = express();
 app.use((req,res,next)=>{
   res.set('Access-Control-Allow-Origin','*');
   res.set('Access-Control-Allow-Methods','GET,POST,PUT,DELETE,OPTIONS');
-  res.set('Access-Control-Allow-Headers','Content-Type,Authorization,Accept,X-Requested-With');
+  res.set('Access-Control-Allow-Headers','Content-Type,Authorization,Accept,X-Requested-With,Origin,X-Forwarded-For,X-Forwarded-Proto');
   res.set('Access-Control-Expose-Headers','Content-Length,Content-Range');
+  res.set('Access-Control-Allow-Credentials','true');
   if(req.method==='OPTIONS') return res.sendStatus(204);
   next();
 });
@@ -70,12 +71,21 @@ const upload = multer({
 
 app.post('/api/upload', upload.single('file'), (req, res) => {
   try {
+    console.log('Upload request received:', {
+      hasFile: !!req.file,
+      headers: req.headers,
+      method: req.method,
+      url: req.url
+    });
+
     if (!req.file) {
+      console.log('No file in request');
       return res.status(400).json({ error: 'file required' });
     }
     
     // Validate file type
     if (!req.file.mimetype.startsWith('image/')) {
+      console.log('Invalid file type:', req.file.mimetype);
       return res.status(400).json({ error: 'only image files allowed' });
     }
     
@@ -83,7 +93,12 @@ app.post('/api/upload', upload.single('file'), (req, res) => {
     const host = req.headers['x-forwarded-host'] || req.get('host');
     const url = `${proto}://${host}/uploads/${req.file.filename}`;
     
-    console.log('File uploaded successfully:', req.file.filename, 'Size:', req.file.size);
+    console.log('File uploaded successfully:', {
+      filename: req.file.filename,
+      size: req.file.size,
+      mimetype: req.file.mimetype,
+      url: url
+    });
     
     res.json({ 
       url,
