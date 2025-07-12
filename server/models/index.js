@@ -42,6 +42,19 @@ const Image = sequelize.define('Image', {
   order_index: DataTypes.INTEGER,
 });
 
+// BotPhoto – images sent by users to the Telegram bot (used for Android upload workaround)
+const BotPhoto = sequelize.define('BotPhoto', {
+  user_id: {
+    type: DataTypes.BIGINT,
+    allowNull: false,
+  },
+  url: {
+    type: DataTypes.STRING,
+    allowNull: false,
+  },
+  filename: DataTypes.STRING,
+});
+
 // Banner
 const Banner = sequelize.define('Banner', {
   image_url: DataTypes.STRING,
@@ -105,5 +118,5 @@ async function initDb() {
 module.exports = {
   sequelize,
   initDb,
-  models: { User, Category, Product, Image, Banner, Order, UniqueView },
+  models: { User, Category, Product, Image, Banner, Order, UniqueView, BotPhoto },
 };

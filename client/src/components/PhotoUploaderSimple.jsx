@@ -5,6 +5,7 @@ import { API } from '../api';
 import PhotoUploaderAndroid from './PhotoUploaderAndroid';
 import PhotoUploaderAndroidV2 from './PhotoUploaderAndroidV2';
 import PhotoUploaderTest from './PhotoUploaderTest';
+import PhotoUploaderAndroidBot from './PhotoUploaderAndroidBot';
 
 
 /**
@@ -361,9 +362,8 @@ export default function PhotoUploaderSimple({ photos = [], onChange }) {
 
   // Use Android-specific component for Android Telegram MiniApps
   if (isAndroidTg()) {
-    // Uncomment the line below to use test component for debugging
-    // return <PhotoUploaderTest photos={photos} onChange={onChange} />;
-    return <PhotoUploaderAndroidV2 photos={photos} onChange={onChange} />;
+    // Use the new bot-based component for Android
+    return <PhotoUploaderAndroidBot photos={photos} onChange={onChange} />;
   }
 
   return (

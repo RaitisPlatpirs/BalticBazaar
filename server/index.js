@@ -1,9 +1,12 @@
+// Load env vars from .env (only in development/local)
+require('dotenv').config();
+
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const multer = require('multer');
 const bodyParser = require('body-parser');
-
+const fetch = require('node-fetch');
 
 
 const { initDb, models, sequelize } = require('./models');
@@ -216,7 +219,282 @@ await sequelize.query('UPDATE Products SET views = COALESCE(views,0)+1 WHERE id 
   res.json({ views: product ? product.views : 0 });
 });
 
+// Send message to user via Telegram bot
+app.post('/api/bot/send-message', async (req, res) => {
+  const { userId, message } = req.body;
+  
+  if (!userId || !message) {
+    return res.status(400).json({ error: 'userId and message required' });
+  }
+  
+  const BOT_TOKEN = process.env.BOT_TOKEN;
+  if (!BOT_TOKEN) {
+    return res.status(500).json({ error: 'BOT_TOKEN not configured' });
+  }
+  
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        chat_id: userId,
+        text: message,
+        parse_mode: 'HTML'
+      })
+    });
+    
+    const result = await response.json();
+    
+    if (!result.ok) {
+      console.error('Telegram API error:', result);
+      return res.status(500).json({ error: 'Failed to send message via Telegram' });
+    }
+    
+    res.json({ success: true, messageId: result.result.message_id });
+  } catch (error) {
+    console.error('Error sending Telegram message:', error);
+    res.status(500).json({ error: 'Failed to send message' });
+  }
+});
 
+// Webhook endpoint for receiving messages from Telegram bot
+app.post('/api/bot/webhook', async (req, res) => {
+  const { message } = req.body;
+  
+  if (!message) {
+    return res.sendStatus(200); // Always respond with 200 to Telegram
+  }
+  
+  console.log('Received message from Telegram:', {
+    userId: message.from?.id,
+    username: message.from?.username,
+    hasPhoto: !!message.photo,
+    hasDocument: !!message.document,
+    text: message.text
+  });
+  
+  const userId = message.from?.id;
+  if (!userId) {
+    return res.sendStatus(200);
+  }
+  
+  try {
+    // Handle photo messages
+    if (message.photo && message.photo.length > 0) {
+      const photo = message.photo[message.photo.length - 1]; // Get the largest photo
+      await handlePhotoFromBot(userId, photo);
+    }
+    
+    // Handle document messages (files)
+    if (message.document && message.document.mime_type?.startsWith('image/')) {
+      await handleDocumentFromBot(userId, message.document);
+    }
+    
+    // Handle text messages
+    if (message.text) {
+      await handleTextFromBot(userId, message.text);
+    }
+    
+  } catch (error) {
+    console.error('Error processing webhook message:', error);
+  }
+  
+  res.sendStatus(200);
+});
+
+// Get user's photos from bot
+app.get('/api/bot/user-photos/:userId', async (req, res) => {
+  const { userId } = req.params;
+  
+  try {
+    const photos = await getUserPhotosFromBot(userId);
+    res.json({ photos });
+  } catch (error) {
+    console.error('Error getting user photos:', error);
+    res.status(500).json({ error: 'Failed to get user photos' });
+  }
+});
+
+// Helper function to handle photos from bot
+async function handlePhotoFromBot(userId, photo) {
+  const BOT_TOKEN = process.env.BOT_TOKEN;
+  if (!BOT_TOKEN) return;
+  
+  try {
+    // Get file info
+    const fileResponse = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/getFile?file_id=${photo.file_id}`);
+    const fileData = await fileResponse.json();
+    
+    if (!fileData.ok) {
+      console.error('Failed to get file info:', fileData);
+      return;
+    }
+    
+    const filePath = fileData.result.file_path;
+    const fileUrl = `https://api.telegram.org/file/bot${BOT_TOKEN}/${filePath}`;
+    
+    // Download the file
+    const imageResponse = await fetch(fileUrl);
+    const imageBuffer = await imageResponse.buffer();
+    
+    // Save to uploads directory
+    const fs = require('fs');
+    const ext = path.extname(filePath) || '.jpg';
+    const filename = `bot_${userId}_${Date.now()}_${Math.round(Math.random() * 1e9)}${ext}`;
+    const filePathLocal = path.join(UPLOADS_ROOT, filename);
+    
+    fs.writeFileSync(filePathLocal, imageBuffer);
+    
+    // Create URL
+    const proto = 'https'; // Assuming HTTPS in production
+    const host = process.env.FLY_APP_NAME ? `${process.env.FLY_APP_NAME}.fly.dev` : 'localhost:4001';
+    const url = `${proto}://${host}/uploads/${filename}`;
+    
+    // Store in database or temporary storage
+    await storeUserPhoto(userId, url, filename);
+    
+    console.log('Photo saved from bot:', { userId, filename, url });
+    
+    // Send confirmation to user
+    await sendBotMessage(userId, '✅ Фотография успешно получена! Вы можете вернуться в приложение и нажать "Обновить фотографии".');
+    
+  } catch (error) {
+    console.error('Error handling photo from bot:', error);
+    await sendBotMessage(userId, '❌ Ошибка при обработке фотографии. Попробуйте еще раз.');
+  }
+}
+
+// Helper function to handle documents from bot
+async function handleDocumentFromBot(userId, document) {
+  const BOT_TOKEN = process.env.BOT_TOKEN;
+  if (!BOT_TOKEN) return;
+  
+  try {
+    // Get file info
+    const fileResponse = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/getFile?file_id=${document.file_id}`);
+    const fileData = await fileResponse.json();
+    
+    if (!fileData.ok) {
+      console.error('Failed to get file info:', fileData);
+      return;
+    }
+    
+    const filePath = fileData.result.file_path;
+    const fileUrl = `https://api.telegram.org/file/bot${BOT_TOKEN}/${filePath}`;
+    
+    // Download the file
+    const imageResponse = await fetch(fileUrl);
+    const imageBuffer = await imageResponse.buffer();
+    
+    // Save to uploads directory
+    const fs = require('fs');
+    const ext = path.extname(document.file_name) || '.jpg';
+    const filename = `bot_${userId}_${Date.now()}_${Math.round(Math.random() * 1e9)}${ext}`;
+    const filePathLocal = path.join(UPLOADS_ROOT, filename);
+    
+    fs.writeFileSync(filePathLocal, imageBuffer);
+    
+    // Create URL
+    const proto = 'https'; // Assuming HTTPS in production
+    const host = process.env.FLY_APP_NAME ? `${process.env.FLY_APP_NAME}.fly.dev` : 'localhost:4001';
+    const url = `${proto}://${host}/uploads/${filename}`;
+    
+    // Store in database or temporary storage
+    await storeUserPhoto(userId, url, filename);
+    
+    console.log('Document saved from bot:', { userId, filename, url });
+    
+    // Send confirmation to user
+    await sendBotMessage(userId, '✅ Файл успешно получен! Вы можете вернуться в приложение и нажать "Обновить фотографии".');
+    
+  } catch (error) {
+    console.error('Error handling document from bot:', error);
+    await sendBotMessage(userId, '❌ Ошибка при обработке файла. Попробуйте еще раз.');
+  }
+}
+
+// Helper function to handle text messages from bot
+async function handleTextFromBot(userId, text) {
+  if (text.toLowerCase().includes('помощь') || text.toLowerCase().includes('help')) {
+    await sendBotMessage(userId, `📸 <b>Инструкция по загрузке фотографий</b>
+
+Отправьте мне фотографии для вашего объявления. Я их сохраню и вы сможете использовать их в приложении.
+
+<b>Поддерживаемые форматы:</b>
+• JPG, PNG, GIF
+• Максимальный размер: 20 МБ
+
+<b>Как использовать:</b>
+1. Отправьте фотографии в этот чат
+2. Вернитесь в приложение
+3. Нажмите "Обновить фотографии"
+
+<b>Команды:</b>
+/help - показать эту справку
+/clear - очистить все фотографии`);
+  } else if (text.toLowerCase().includes('/clear')) {
+    await clearUserPhotos(userId);
+    await sendBotMessage(userId, '🗑 Все ваши фотографии очищены.');
+  } else {
+    await sendBotMessage(userId, 'Отправьте фотографии для вашего объявления. Для справки напишите "помощь".');
+  }
+}
+
+// Helper function to send message via bot
+async function sendBotMessage(userId, message) {
+  const BOT_TOKEN = process.env.BOT_TOKEN;
+  if (!BOT_TOKEN) return;
+  
+  try {
+    await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        chat_id: userId,
+        text: message,
+        parse_mode: 'HTML'
+      })
+    });
+  } catch (error) {
+    console.error('Error sending bot message:', error);
+  }
+}
+
+// Helper function to store user photo
+async function storeUserPhoto(userId, url, filename) {
+  const { BotPhoto } = models;
+  try {
+    await BotPhoto.create({ user_id: userId, url, filename });
+  } catch (err) {
+    console.error('DB error storing bot photo:', err);
+  }
+}
+
+// Helper function to get user photos
+async function getUserPhotosFromBot(userId) {
+  const { BotPhoto } = models;
+  try {
+    const rows = await BotPhoto.findAll({ where: { user_id: userId }, order: [['createdAt', 'DESC']] });
+    return rows.map(r => ({ url: r.url, filename: r.filename, timestamp: r.createdAt }));
+  } catch (err) {
+    console.error('DB error reading bot photos:', err);
+    return [];
+  }
+}
+
+// Helper function to clear user photos
+async function clearUserPhotos(userId) {
+  const { BotPhoto } = models;
+  try {
+    await BotPhoto.destroy({ where: { user_id: userId } });
+  } catch (err) {
+    console.error('DB error clearing bot photos:', err);
+  }
+}
 
 // Health check
 app.get('/', (req, res) => {
