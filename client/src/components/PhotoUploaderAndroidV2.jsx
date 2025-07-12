@@ -7,6 +7,7 @@ import { API } from '../api';
  * Alternative Android photo uploader with multiple fallback approaches
  */
 export default function PhotoUploaderAndroidV2({ photos = [], onChange }) {
+  const fileInputRef = React.useRef(null);
   const MAX_UPLOAD_MB = 6;
   const isTg = !!window?.Telegram?.WebApp;
   const [isProcessing, setIsProcessing] = useState(false);
@@ -25,7 +26,13 @@ export default function PhotoUploaderAndroidV2({ photos = [], onChange }) {
       return;
     }
     
-    const input = document.createElement('input');
+    const input = fileInputRef.current;
+    if (!input) {
+      console.error('File input ref not ready');
+      return;
+    }
+    // reset previous value so same file can be selected twice
+    input.value = '';
     input.type = 'file';
     input.accept = 'image/*';
     input.multiple = true;
@@ -33,7 +40,7 @@ export default function PhotoUploaderAndroidV2({ photos = [], onChange }) {
     input.style.position = 'fixed';
     input.style.opacity = 0;
     input.style.pointerEvents = 'none';
-    document.body.appendChild(input);
+    // input already in DOM
 
     // Different approaches for different methods
     switch (method) {
@@ -78,19 +85,27 @@ export default function PhotoUploaderAndroidV2({ photos = [], onChange }) {
             }
           }
           
-          // Try to create preview
+          // Create preview (use DataURL for maximum compatibility in Telegram WebView)
           let localUrl;
           try {
-            localUrl = URL.createObjectURL(processed);
-            onChange(curr => [...curr, { file: processed, url: localUrl }]);
-          } catch (err) {
-            console.error('Object URL error, trying data URL');
             const reader = new FileReader();
             reader.onload = (e) => {
-              onChange(curr => [...curr, { file: processed, url: e.target.result }]);
+              localUrl = e.target.result;
+              onChange(curr => [...curr, { file: processed, url: localUrl }]);
+            };
+            reader.onerror = (e) => {
+              console.error('FileReader preview error:', e);
+              // fallback to objectURL
+              try {
+                localUrl = URL.createObjectURL(processed);
+                onChange(curr => [...curr, { file: processed, url: localUrl }]);
+              } catch (urlErr) {
+                console.error('Blob URL preview error:', urlErr);
+              }
             };
             reader.readAsDataURL(processed);
-            continue;
+          } catch (err) {
+            console.error('Preview generation error:', err);
           }
           
           // Upload to server
@@ -136,14 +151,12 @@ export default function PhotoUploaderAndroidV2({ photos = [], onChange }) {
       setIsProcessing(false);
       if (e.target) e.target.value = '';
       // Clean up the temporary input element
-      if (input && input.parentNode) {
-        input.parentNode.removeChild(input);
-      }
+      // persistent input stays in DOM
     };
     
     // Trigger file picker
     // Use setTimeout to ensure the element is fully attached before click
-    setTimeout(() => input.click(), 50);
+    input.click();
   };
 
   const remove = (idx) => {
@@ -154,6 +167,15 @@ export default function PhotoUploaderAndroidV2({ photos = [], onChange }) {
 
   return (
     <div className="photo-uploader">
+      {/* Hidden persistent input for Android TG */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        style={{ display: 'none' }}
+        onChange={(e) => input.onchange && input.onchange(e)}
+      />
       <div style={{ 
         padding: '10px', 
         backgroundColor: '#e3f2fd', 

@@ -30,6 +30,21 @@ app.use('/uploads', express.static(UPLOADS_ROOT));
 
 app.use(bodyParser.json());
 
+// Endpoint to receive client logs
+app.post('/api/client-log', (req, res) => {
+  try {
+    const fs = require('fs');
+    const logDir = path.join(__dirname, 'client-logs');
+    if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });
+    const logFile = path.join(logDir, new Date().toISOString().slice(0, 10) + '.log');
+    const entry = `[${new Date().toISOString()}] [${req.body.level}] ${req.body.ua} -> ${req.body.msg}\n`;
+    fs.appendFileSync(logFile, entry);
+  } catch (e) {
+    console.error('Failed to write client-log', e);
+  }
+  res.json({ status: 'ok' });
+});
+
 // Init DB
 initDb().then(() => console.log('DB synced'));
   
