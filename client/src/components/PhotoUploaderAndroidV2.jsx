@@ -56,7 +56,7 @@ export default function PhotoUploaderAndroidV2({ photos = [], onChange }) {
         break;
     }
     
-    input.onchange = async (e) => {
+    fileInputRef.current._handler = async (e) => {
       const files = Array.from(e.target.files || []);
       console.log(`Method ${method} selected ${files.length} files`);
       
@@ -154,6 +154,8 @@ export default function PhotoUploaderAndroidV2({ photos = [], onChange }) {
       // persistent input stays in DOM
     };
     
+    // Attach handler then trigger picker
+    fileInputRef.current.onchange = fileInputRef.current._handler;
     // Trigger file picker
     // Use setTimeout to ensure the element is fully attached before click
     input.click();
@@ -174,7 +176,7 @@ export default function PhotoUploaderAndroidV2({ photos = [], onChange }) {
         accept="image/*"
         multiple
         style={{ display: 'none' }}
-        onChange={(e) => input.onchange && input.onchange(e)}
+        
       />
       <div style={{ 
         padding: '10px', 
